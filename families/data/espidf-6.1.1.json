@@ -1,0 +1,85 @@
+{
+  "framework-espidf": {
+    "type": "framework",
+    "optional": true,
+    "owner": "pioarduino",
+    "version": "https://github.com/pioarduino/esp-idf/releases/download/v6.1.1/esp-idf-v6.1.1.tar.xz"
+  },
+  "toolchain-xtensa-esp-elf": {
+    "type": "toolchain",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "15.2.0+20251204",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/xtensa-esp-elf-15.2.0_20251204.zip"
+  },
+  "toolchain-riscv32-esp": {
+    "type": "toolchain",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "15.2.0+20251204",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/riscv32-esp-elf-15.2.0_20251204.zip"
+  },
+  "toolchain-esp32ulp": {
+    "type": "toolchain",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "2.38.0+20240113",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/esp32ulp-elf-2.38_20240113.zip"
+  },
+  "tool-xtensa-esp-elf-gdb": {
+    "type": "debugger",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "17.1.0+20260402",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/xtensa-esp-gdb-17.1_20260402.zip"
+  },
+  "tool-riscv32-esp-elf-gdb": {
+    "type": "debugger",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "17.1.0+20260402",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/riscv32-esp-gdb-17.1_20260402.zip"
+  },
+  "tool-esptoolpy": {
+    "type": "uploader",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "5.6.0",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/esptoolpy-v5.6.0.zip"
+  },
+  "tool-esp_install": {
+    "type": "tool",
+    "optional": false,
+    "owner": "pioarduino",
+    "package-version": "5.3.5",
+    "version": "https://github.com/pioarduino/esp_install/releases/download/v5.3.5/esp_install-v5.3.5.zip"
+  },
+  "tool-esp-rom-elfs": {
+    "type": "tool",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "2026.05.28",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/esp-rom-elfs-20260528.zip"
+  },
+  "tool-openocd-esp32": {
+    "type": "debugger",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "2.1200.20260831",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/openocd-v0.12.0-esp32-20260831.zip"
+  },
+  "tool-cmake": {
+    "type": "tool",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "4.0.3",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/cmake-4.0.3.zip"
+  },
+  "tool-ninja": {
+    "type": "tool",
+    "optional": true,
+    "owner": "pioarduino",
+    "package-version": "1.13.1",
+    "version": "https://github.com/pioarduino/registry/releases/download/0.0.1/ninja-1.13.1.zip"
+  }
+}
