@@ -53,6 +53,14 @@ tag (CI on dev pushes enforces this too).
 
 Please navigate to [documentation](http://docs.platformio.org/page/platforms/seeedxiao.html).
 
+## ESP32 framework requirements
+
+ESP32 builds require Python 3.10 or newer and pioarduino Core 6.2.0 or newer. ESP-IDF builds use the normal `<core_dir>/penv` installation layout. Other chip families keep their existing core requirement.
+
+Pure ESP-IDF projects use ESP-IDF 6.1.1. Arduino projects retain Arduino 3.3.7 and its existing prebuilt libraries. Mixed Arduino/ESP-IDF projects retain the existing Arduino 3.3.7 and ESP-IDF 5.5.3 package combination. The pioarduino builder is pinned to 61.04.00 independently of these framework versions.
+
+The [XIAO ESP32-S31 UART UF2 example](examples/seeed-xiao-esp32-s31/uf2-uart-command/) provides an optional firmware command and a Windows app-only uploader for boards with the compatible TinyUF2 base already installed.
+
 ## Attribution (ESP32)
 
 The ESP32-related platform/build integration in this repository is based in part on work from the pioarduino project:
