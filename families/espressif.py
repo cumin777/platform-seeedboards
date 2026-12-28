@@ -121,6 +121,36 @@ class Esp32Family(ChipFamily):
          ("toolchain-xtensa-esp-elf", "toolchain-esp32ulp")),
     )
 
+    # ESP32 package requirements. Keep build, upload, MCU and debugger
+    # dependencies together so changes can be reviewed in one matrix.
+    BASE_PACKAGE_REQUIREMENTS = (
+        "tool-esptoolpy",
+        "tool-esp_install",
+        "tool-esp-rom-elfs",
+    )
+    FRAMEWORK_PACKAGE_REQUIREMENTS = {
+        "arduino": (
+            "framework-arduinoespressif32",
+            "framework-arduinoespressif32-libs",
+        ),
+    }
+    FRAMEWORK_TOOL_REQUIREMENTS = {
+        "espidf": ("tool-cmake", "tool-ninja"),
+    }
+    UPLOAD_PACKAGE_REQUIREMENTS = {
+        # The upstream generic builder resolves espota.py from this package.
+        "espota": ("framework-arduinoespressif32",),
+    }
+    FRAMEWORK_MCU_PACKAGE_REQUIREMENTS = {
+        ("arduino", "esp32c2"): ("framework-arduino-c2-skeleton-lib",),
+        ("arduino", "esp32c61"): ("framework-arduino-c61-skeleton-lib",),
+    }
+
+    TOOLCHAIN_DEBUGGER_REQUIREMENTS = {
+        "toolchain-xtensa-esp-elf": ("tool-xtensa-esp-elf-gdb",),
+        "toolchain-riscv32-esp": ("tool-riscv32-esp-elf-gdb",),
+    }
+
     # penv packages seeded from the upstream builder's own dependency
     # list (builder/penv_setup.py -> python_deps). Keys index that dict
     # (pip package names); values are the import names used for the
@@ -176,42 +206,46 @@ class Esp32Family(ChipFamily):
             if package_name in platform.packages:
                 platform.packages[package_name]["optional"] = False
 
-        _mark_required("framework-arduinoespressif32")
-        _mark_required("framework-arduinoespressif32-libs")
-        _mark_required("esp32-arduino-libs")
-        _mark_required("tool-esptoolpy")
-        _mark_required("tool-esp_install")
+        frameworks = variables.get("pioframework", [])
+        upload_protocol = variables.get(
+            "upload_protocol", board_config.get("upload.protocol", ""))
 
-        # Make tool-xtensa-esp-elf-gdb and tool-riscv32-esp-elf-gdb required
-        for gdb_package in ("tool-xtensa-esp-elf-gdb", "tool-riscv32-esp-elf-gdb"):
-            _mark_required(gdb_package)
+        required_framework_packages = set(self.BASE_PACKAGE_REQUIREMENTS)
+        required_framework_packages.update(
+            package
+            for framework in frameworks
+            for package in self.FRAMEWORK_PACKAGE_REQUIREMENTS.get(
+                framework, ())
+        )
+        required_framework_packages.update(
+            package
+            for framework in frameworks
+            for package in self.FRAMEWORK_TOOL_REQUIREMENTS.get(
+                framework, ())
+        )
+        required_framework_packages.update(
+            self.UPLOAD_PACKAGE_REQUIREMENTS.get(upload_protocol, ()))
+        required_framework_packages.update(
+            package
+            for framework in frameworks
+            for package in self.FRAMEWORK_MCU_PACKAGE_REQUIREMENTS.get(
+                (framework, mcu), ())
+        )
+        for package_name in required_framework_packages:
+            _mark_required(package_name)
 
         # Which toolchains this MCU builds with
         required, dropped = self._toolchains_for(mcu)
         for name in required:
             _mark_required(name)
+            for debugger in self.TOOLCHAIN_DEBUGGER_REQUIREMENTS.get(name, ()):
+                _mark_required(debugger)
         for name in dropped:
             self.drop_package(platform, name)
-
-        # ROM ELF files: espidf.py references this package via ESP_ROM_ELF_DIR
-        # during ESP-IDF builds; leaving it undeclared/uninstalled raises
-        # KeyError (pioarduino upstream installs it for all ESP builds)
-        _mark_required("tool-esp-rom-elfs")
-
-        # esp32c2 / esp32c61 have no prebuilt Arduino libs; they need the
-        # matching skeleton packages
-        if mcu == "esp32c2":
-            _mark_required("framework-arduino-c2-skeleton-lib")
-        if mcu == "esp32c61":
-            _mark_required("framework-arduino-c61-skeleton-lib")
 
         # The upstream espidf builder drives CMake/Ninja itself; the old
         # local snapshot never activated them (no espidf consumer existed
         # on this platform until now).
-        if "espidf" in variables.get("pioframework", []):
-            for name in ("tool-cmake", "tool-ninja"):
-                if name in platform.packages:
-                    platform.packages[name]["optional"] = False
         # Every ESP32 build runs the upstream builder skeleton, so ensure
         # the locked checkout is present unconditionally (see
         # families/upstream.py).
