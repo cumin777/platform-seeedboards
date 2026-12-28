@@ -25,6 +25,7 @@ registry (and scripts/ci/verify_board_manifests.py) imports it at module
 load; platformio imports stay inside functions.
 """
 
+import json
 import os
 import shlex
 import subprocess
@@ -253,10 +254,10 @@ class Esp32Family(ChipFamily):
         self.seed_penv_deps()
         if "espidf" in variables.get("pioframework", []):
             self._ensure_idf_uv()
-        self._prefer_local_esp_tools(platform)
+        self._prefer_matching_cached_tools(platform)
 
     def post_configure_packages(self, platform, variables, targets):
-        return self._expand_stub_tools_via_upstream(platform)
+        return self._install_required_esp_tools(platform)
 
     def add_default_debug_tools(self, platform, board):
         # ESP32 debug-tool injection (inlined from the retired
@@ -390,35 +391,44 @@ class Esp32Family(ChipFamily):
         )
         debug_config.load_cmds = load_cmds
 
-    # -- ESP stub-package expansion -------------------------------------
+    # -- ESP-specific tool installation ---------------------------------
 
     @staticmethod
-    def _prefer_local_esp_tools(platform):
+    def _matches_tool_pin(pkg_dir, options):
+        """Check Seeed's exact release, including the GCC build date.
+
+        Upstream's existing-package check deletes versioned siblings. Leave
+        those to Core and call the installer only for a matching stub.
+        """
+        expected = options.get("package-version") or options.get("version")
+        if not expected:
+            return False
+        try:
+            manifest = json.loads((pkg_dir / "package.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return (isinstance(manifest, dict)
+                and manifest.get("name", pkg_dir.name) == pkg_dir.name
+                and manifest.get("version") == expected)
+
+    def _prefer_matching_cached_tools(self, platform):
+        """Leave stubs and non-matching tools on their original Core specs."""
         packages_dir = Path(_get_packages_dir())
-        if not packages_dir.exists():
-            return
+        for name in _iter_required_esp_tools(platform):
+            pkg_dir = packages_dir / name
+            options = platform.packages[name]
+            if (not (pkg_dir / "tools.json").is_file()
+                    and self._matches_tool_pin(pkg_dir, options)):
+                options["version"] = str(pkg_dir)
 
-        for tool_name in _iter_required_esp_tools(platform):
-            pkg_meta = packages_dir / tool_name / "package.json"
-            if pkg_meta.exists() and tool_name in platform.packages:
-                platform.packages[tool_name]["version"] = str(packages_dir / tool_name)
-                platform.packages[tool_name]["optional"] = False
+    def _install_required_esp_tools(self, platform):
+        """Install required ESP stub tools through pioarduino's installer.
 
-    def _expand_stub_tools_via_upstream(self, platform):
-        """Expand stub packages through the upstream platform's installer
-        API — class-level reuse, no local copy of the expansion logic
-        (handbook 4.4).
-
-        A stub is a toolchain/uploader zip that PIO installs as
-        package.json + tools.json only (the real payload is described in
-        tools.json). pioarduino's own Espressif32Platform.install_tool()
-        knows how to expand one: it runs tool-esp_install's idf_tools.py,
-        REMOVES the stub directory, and installs the expanded payload
-        back into the packages dir — which also fixes the stub-shadowing
-        gap the old local copy of this logic had. Afterwards our manifest
-        entries are linked to the expanded local copies so the core never
-        re-downloads the stub. Returns True when our package table
-        changed and the platform should re-run its super configuration.
+        PlatformIO Core owns regular package installation and version
+        selection. Only packages containing tools.json need this ESP-specific
+        step because Core does not expand their nested tool definitions.
+        After pioarduino validates and expands a stub, register its package
+        path and let Core resolve that exact path on the second pass.
         """
         packages_dir = _get_packages_dir()
         stub_names = [
@@ -435,29 +445,35 @@ class Esp32Family(ChipFamily):
                   % (self.upstream_platform, ", ".join(stub_names)))
             return False
 
-        try:
-            from platformio.platform.factory import PlatformFactory
-            upstream = PlatformFactory.new(target_dir)
-            for name in stub_names:
-                if name not in upstream.packages:
-                    print("Warning: upstream platform does not declare "
-                          "'%s'; stub left unexpanded" % name)
-                    continue
-                upstream.install_tool(name)
-        except Exception as e:
-            print("Warning: upstream stub expansion failed: %s" % e)
-
         changed = False
         for name in stub_names:
-            pkg_dir = join(packages_dir, name)
-            expanded = (os.path.isfile(join(pkg_dir, "package.json"))
-                        and not os.path.isfile(join(pkg_dir, "tools.json")))
-            if expanded and name in platform.packages:
-                if platform.packages[name].get("version") != pkg_dir:
-                    changed = True
-                platform.packages[name]["version"] = pkg_dir
-                platform.packages[name]["optional"] = False
+            if self._install_esp_tool(platform, name, packages_dir):
+                changed = True
         return changed
+
+    def _install_esp_tool(self, platform, tool_name, packages_dir):
+        """Expand one ESP stub and bind Core's package lookup to its result."""
+        pkg_dir = Path(packages_dir) / tool_name
+        options = platform.packages[tool_name]
+        if not self._matches_tool_pin(pkg_dir, options):
+            # Core installs the declared release after package configuration.
+            return False
+        try:
+            from platformio.platform.factory import PlatformFactory
+            upstream = PlatformFactory.new(upstream_dir(self))
+            if tool_name not in upstream.packages:
+                raise RuntimeError("tool is absent from the locked upstream platform")
+            if not upstream.install_tool(tool_name):
+                raise RuntimeError("upstream installer returned failure")
+        except Exception as exc:
+            raise RuntimeError("Cannot expand ESP tool %s: %s" % (tool_name, exc)) from exc
+
+        if (pkg_dir / "tools.json").is_file() or not self._matches_tool_pin(pkg_dir, options):
+            raise RuntimeError("ESP tool %s did not expand to the requested version at %s"
+                               % (tool_name, pkg_dir))
+        options["version"] = str(pkg_dir)
+        options["optional"] = False
+        return True
 
     # -- builder side ----------------------------------------------------
 
