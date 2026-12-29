@@ -1,173 +1,95 @@
-# Zephyr local content (boards, modules, fixes)
+# Zephyr integration
 
-This directory carries everything Zephyr needs beyond the stock
-`framework-zephyr` package: board definitions, bundled west modules, and
-fixes for upstream gaps. Applied before the build by
-`builder/frameworks/zephyr/` (main + lease + fixes + modules + patch +
-override). None of it stays in the package: the package is shared with the
-user's other Zephyr platforms, so every edit is undone when the build
-process ends (see [The package is shared](#the-package-is-shared)).
+## Framework source
 
-## Layout
+[platform.json](../platform.json) selects an archive of a specific commit in
+[Seeed-Studio/seeed-zephyr](https://github.com/Seeed-Studio/seeed-zephyr/tree/platformio/3.40400.260428).
+The repository is a public fork of Zephyr. The maintenance branch
+`platformio/3.40400.260428` starts at upstream `v4.4.0`. Its root
+`package.json` identifies the PlatformIO package as
+`framework-zephyr` version `3.40400.260428`.
 
-```
-zephyr/
-├── fixes/                              # FRAMEWORK-level fixes (every board):
-│   │                                   #   engine patches under scripts/platformio/
-│   ├── fixes.baseline                  #   "<target> <sha256>" of the pristine
-│   │                                   #   upstream file each fix was cut against
-│   ├── <target-path>                   #   full-file override (provenance in header)
-│   └── <target-path>.patch             #   unified-diff patch (idempotent)
-├── <family>/                           # per-family standalone board root
-│   └── boards/seeed/<board>/           # board definition (upstream-style:
-│       │                              #   board.yml, dts/dtsi, Kconfig,
-│       │                              #   board.cmake, defconfig)
-│       └── fixes/                     # this board's fixes for the framework
-│           ├── fixes.baseline         #   same shape as the framework level
-│           ├── <target-path>
-│           └── <target-path>.patch
-└── modules/<name>/                    # west modules this platform injects
-    ├── ...module files...             #   vendored module source, or a stub
-    ├── pin.yml                        #   provisioning descriptor (see below)
-    └── fixes/                         #   fixes for an external module itself
-```
+Use the platform's default framework selection. A project-level
+`platform_packages` entry for `framework-zephyr` can replace the fork and
+lose required behavior, including MCUboot signing. The archive includes
+the upstream source tree, so its size differs from the registry tarball.
+The fork and a registry installation can coexist in separate package
+directories. Resolve the package by its source URL when checking a build.
 
-## Fixes
+The fork owns the PlatformIO scripts under `scripts/platformio/`, Windows
+linker detection, nRF54LM20 VREGUSB handling and STM32C5 driver support.
+Make framework changes on a branch of that repository, review the source
+diff, push it, then update the full commit ID in the platform manifest.
+The platform runs the framework's build script directly. There is no
+runtime patch or file override step for the engine, drivers or SDKs.
 
-A fix file's location inside a `fixes/` directory IS its target path
-inside the framework package -- the directory is the registration. There
-is no registry file. Every fix file carries a header comment (or patch
-prologue) with the upstream link, the validated Zephyr version, and its
-exit condition.
-
-A `.patch` file's NAME is only a label (several patches may edit the same
-file, e.g. the numbered engine patches); the target of record is the
-patch's own `+++` header, and that path keys `fixes.baseline`.
-
-Apply order: framework level first, board level on top -- a board fix may
-re-shape a framework file by landing after it. Every fix is written
-through the lease (`builder/frameworks/zephyr/lease.py`): the installed
-file is back when the build process ends, and the fix is applied again on
-the next build.
-
-| Scenario | Mechanism |
-|---|---|
-| Upstream file exists, change is focused (a few hunks) | `<target>.patch` (unified diff) |
-| Upstream file missing, or the change spans the whole file | `<target>` (full-file override) |
-
-Content gating replaces version strings: `fixes.baseline` records the
-pristine sha256 each fix was cut against. A mismatch means the tarball
-changed under us -- overrides and patch hunks fail with baseline-drift
-context, and the fix must be re-evaluated.
-
-> Historical pollution note: caches patched by the pre-v2 walker may carry
-> a repeated `FindGnuLd.cmake` insertion block (the idempotence bug). The
-> fix prevents new duplication but does not clean existing caches, and the
-> lease only restores what a build of this platform edited; `pio pkg
-> uninstall framework-zephyr` (or delete the package dir) and the next
-> build reinstalls a pristine package.
+See the [migration record](../.agents/notes/implemented/2026-12-29-zephyr-fork.md)
+for the source revisions and upgrade checks.
 
 ## Board roots
 
-Each `zephyr/<family>` is a standalone Zephyr board root. `zephyr/nrf` is
-the root the wiki tells nRF Connect users to add under **Board Roots**, so
-it may only contain boards whose SoC and drivers exist unpatched in the
-target SDK — a board referencing a SoC missing from the SDK (e.g.
-`xiao_stm32c5`'s `stm32c5a3xx` in NCS) breaks the extension's SoC cache for
-every board. Boards that depend on framework fixes to work in the target
-SDK belong in their own family root (`zephyr/stm32`); they reach the
-framework package only through the builder's copy step, never through a
-board-root scan. A `zephyr/nrf` board may still carry a fix in its own
-`fixes/` directory when the SDK already behaves that way and only the
-framework package lacks it (the nRF54LM20 VREGUSB warm-reboot patch): such
-a board builds and runs unpatched from the board root. The copy is leased
-like every other edit and is gone when the build ends.
+Each `zephyr/<family>/boards/seeed/<board>/` directory contains a Zephyr
+board definition. The first component of `build.zephyr.variant`, stripped
+of any revision, selects its board name. For example,
+`xiao_nrf54lm20a@2.0.0/nrf54lm20a/cpuapp` shares the `xiao_nrf54lm20a`
+directory with the original revision.
 
-`<board>` = the Zephyr board name (the directory name under
-`zephyr/<family>/boards/seeed/<same name>/`, equal to the `board.yml`
-`board.name`), derived by `platform.get_zephyr_board_name()` from the board
-manifest's `build.zephyr.variant`: the first component of
-`board[@revision]/soc/...` (before any `/` and `@`); a board revision
-(e.g. `xiao_nrf54lm20a@2.0.0/...`) collapses to its shared board directory
-`xiao_nrf54lm20a`.
+For nRF Connect SDK, add **only** `zephyr/nrf` as the Board Root. All boards
+visible there require SoCs and drivers available in the target SDK.
+Keep STM32C5 in `zephyr/stm32`. Its PlatformIO builds rely on the fork's
+HAL2 support, and exposing its SoC to the nRF Connect extension breaks
+board discovery.
+
+[boards.py](../builder/frameworks/zephyr/boards.py) refreshes the board
+definitions under the selected framework's `boards/seeed/` before CMake
+runs. The fork already contains an upstream `xiao_nrf54l15` directory.
+[lease.py](../builder/frameworks/zephyr/lease.py) serializes builds using
+the same workspace, saves installed boards under `.seeed/saved/` and
+restores them at process exit. After an interruption, the next build
+restores pending copies before provisioning boards again.
 
 ## Modules
 
-Every directory under `zephyr/modules/` is a module this platform may
-inject; the directory is the registration. `pin.yml` (optional) describes
-how it is provisioned:
+[main.py](../builder/frameworks/zephyr/main.py) prepares the Python
+environment, west workspace and dependencies specified by `west.yml`.
+The workspace metadata in `.west/` and modules in `_pio/` persist between
+builds. The framework archive pin does not verify local changes inside
+an existing west checkout.
 
-```yaml
-gate:                # AND across fields, OR within a list; no gate = all boards
-  boards: [xiao_stm32c5]
-  families: [nrf]
-  prj_conf_tokens: [CONFIG_NRF_AXON=y]   # any token in prj.conf opts in
-remote: https://github.com/nrfconnect/sdk-edge-ai.git   # external source
-revision: 3733b1b87c41fb560be1f2a2de646b4e405f156d      # pinned commit
-override_env: XIAO_EDGE_AI_DIR   # developer-provided tree wins over remote
-```
+[modules.py](../builder/frameworks/zephyr/modules.py) discovers the
+directories in [modules/](modules/). Each optional `pin.yml` declares
+where to obtain a module and which projects need it. All specified
+gate fields must match. Any listed value within a field can match.
 
-Without `remote` the directory IS the module source (vendored: copied into
-the framework cache's `_pio/modules/` on every build, `pin.yml` excluded).
-With `remote` it is a stub: the pinned revision is cloned into the cache on
-first use (`override_env` checked first), and the module's own `fixes/`
-directory (v2 convention) is applied to the cloned tree right after it
-lands, through the lease like every other edit.
+| Module | Selection | Source |
+| --- | --- | --- |
+| CANnectivity | XIAO STM32C5 | [Vendored source](modules/cannectivity/) refreshed on each selected build |
+| Nordic Edge AI | nRF projects enabling a [listed option](modules/sdk-edge-ai/pin.yml) | Pinned clone or `XIAO_EDGE_AI_DIR` |
+| Generic Edge Impulse SDK | nRF projects with `CONFIG_EDGE_IMPULSE_SDK=y` | [Pinned clone](modules/edge-impulse-sdk-zephyr/pin.yml) or `XIAO_EDGE_IMPULSE_DIR` |
 
-Registered modules are appended to **ZEPHYR_EXTRA_MODULES** — Zephyr's
-official injection channel (`zephyr_module.cmake` reads the environment
-variable), which reaches sysbuild child images (mcuboot) as well. Adding a
-module = dropping a directory here; removing one = deleting it. No builder
-change either way.
+The builder registers selected modules through `ZEPHYR_EXTRA_MODULES`.
+An explicit SDK directory with `zephyr/module.yml` takes precedence. A
+managed clone is reused while its recorded remote and revision match the
+pin. The builder leaves SDK source files unchanged.
 
-## The package is shared
+**Windows limitation.** The generic Edge Impulse SDK at v1.88.1 may select
+Espressif assembly for ARM on case-insensitive filesystems. Its directory
+exclusion can also miss backslash paths. The platform no longer rewrites
+the upstream CMake files. The LM20B `edgeai-hello-ei` example uses the
+model archive supplied by Nordic Edge AI, so it does not exercise the
+generic SDK.
 
-`framework-zephyr` is one PlatformIO package directory, pinned once in
-`platform.json`: every Zephyr board builds against it, a Zephyr version
-bump is a platform-level decision, and a project must not override the
-package (a `platform_packages = framework-zephyr@~…` range outranks the
-pin and resolves a newer Zephyr than the fixes were cut against). Every
-platform on the machine that resolves to the same version builds from the
-same directory — the official vendor platforms included, and they build
-from it as installed. The edits this platform needs are therefore made for
-the duration of one build:
+## Verification
 
-- `builder/frameworks/zephyr/lease.py` takes an exclusive lock on the
-  package, saves the installed copy of every file it is about to change
-  under `<package>/.seeed/saved/`, and puts everything back when the build
-  process exits. That covers the engine patches, the fixes of both levels,
-  a module's fixes for its own cache, and the board definitions copied
-  into `boards/seeed/` (the Zephyr tree ships `xiao_nrf54l15` itself).
-- An edited file keeps its timestamp for as long as its content is
-  unchanged, so an unchanged fix costs no rebuild; changed content gets
-  the time of this build and is recompiled.
-- Zephyr builds that use the package run one at a time; a second one waits
-  and says so. The lock dies with its holder.
-- A build that is killed leaves its edits behind; the next build restores
-  them before it starts. A file that cannot be put back (held open by
-  another program) stays journaled and is retried the same way, with a
-  warning naming it.
-- West modules and workspace metadata (`_pio/`, `.west/`) stay: this
-  platform adds them beside the installed files, it does not change them.
+Run `python scripts/ci/verify_zephyr_routing.py` from the platform root to
+check board names and directories. The Zephyr examples workflow snapshots
+the installed framework before and after the builds using
+[framework_digest.py](../scripts/ci/framework_digest.py). It checks that
+no board backup remains. Persistent west modules are excluded from this
+digest and require a separate revision check.
 
-An edit that bypasses the lease stays in the user's package; the Zephyr
-examples CI job compares a digest of the package before and after the
-builds (`scripts/ci/framework_digest.py`) and fails on any difference.
-
-## Tooling layout
-
-- `builder/frameworks/zephyr/main.py`      — orchestrator: boards copy, env prep, module provisioning, fixes, engine SConscript
-- `builder/frameworks/zephyr/boards.py`    — board-definition copier
-- `builder/frameworks/zephyr/lease.py`     — the lease every edit under the package goes through (see above)
-- `builder/frameworks/zephyr/modules.py`   — module provisioner (pin.yml gates, vendored refresh, pinned clones)
-- `builder/frameworks/zephyr/fixes.py`       — fixes walker (framework + board + module level, baseline gating)
-- `builder/frameworks/zephyr/patch.py`     — executor A: applies one `.patch` (idempotent, new-block-first)
-- `builder/frameworks/zephyr/override.py`  — executor B: copies one override (baseline verification)
-
-The executors are stateless pure functions: besides the lease they write
-through, they only know "source file + root + target path"; they read no
-manifest and know nothing about boards or versions.
-Consistency is enforced offline by `scripts/ci/verify_zephyr_routing.py`
-(board -> variant-derived name -> family board dir chain closed; baseline
-<-> fix two-way correspondence for both levels), wired into
-`.github/workflows/check-board-manifests.yml`.
+For LM20B and LM20A v2, check the pure Ed25519 signature and the expanded
+upload command's `--firmware` argument. Both boards use
+`zephyr/zephyr.signed.bin`. L15 uses its ordinary probe programming path.
+Check STM32C5 ADC, USB CDC and external flash, then repeat a Nordic build
+against the same framework.

@@ -10,7 +10,7 @@ Board-root discovery scans `<root>/boards/*/*/board.yml` and resolves each
 board's SoC against the SDK's SoC list. While all boards shared
 `zephyr/boards/arm/`, `xiao_stm32c5` was scanned too: its `stm32c5a3xx` SoC does
 not exist in NCS v3.3.0 (STM32C5 SoC/driver support is carried inside the
-PlatformIO framework package via `zephyr/fixes.yml`), and the extension aborted
+pinned Seeed Zephyr fork), and the extension aborted
 with "The SoC stm32c5a3xx was not found in the SDK", blocking nRF development
 for those users.
 
@@ -27,8 +27,8 @@ Board definitions live in per-family board roots:
   the wiki adds as nRF Connect Board Root. Only boards whose SoC and drivers
   exist unpatched in the target SDK may live under it.
 - `zephyr/stm32` (xiao_stm32c5) holds boards whose build depends on
-  `zephyr/fixes.yml` patches/overrides. They reach the framework package only
-  through the builder copy step (`builder/frameworks/zephyr.py` globs
+  drivers in the pinned fork. They reach the framework package only
+  through the builder copy step (`builder/frameworks/zephyr/boards.py` globs
   `zephyr/*/boards/*`), never through a board-root scan.
 - Adding a family is adding a directory; the builder discovers it without code
   changes.
@@ -66,6 +66,6 @@ Board definitions live in per-family board roots:
 
 ## Related files
 
-- `builder/frameworks/zephyr.py` (board copy loop, 20B dtsi refresh path)
+- `builder/frameworks/zephyr/boards.py` (board copy loop)
 - `zephyr/README.md` (directory layout and rules)
-- `zephyr/fixes.yml` (board-keyed fix registry, unchanged by this decision)
+- [Framework source](2026-12-29-zephyr-fork.md)

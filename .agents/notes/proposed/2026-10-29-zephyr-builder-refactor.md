@@ -1,6 +1,6 @@
 # Zephyr builder: fixes as data, one module provisioner, board-owned DFU triggers
 
-Status: proposed — implementation is on `feature/zephyr-builder-refactor` (PR #130, draft, base `dev`); planned release version is `1.2.2`. Hardware validation remains open.
+Status: proposed — PR #130 merged into dev. The [Zephyr fork decision](../implemented/2026-12-29-zephyr-fork.md) supersedes its runtime patch and override design. Board provisioning and module registration remain in use.
 
 ## Context
 
