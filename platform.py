@@ -48,6 +48,18 @@ from families import (  # noqa: E402
 
 
 class SeeedstudioPlatform(PlatformBase):
+    def get_package_spec(self, name, version=None):
+        spec = super().get_package_spec(name, version)
+        if name == "framework-zephyr" and spec.uri and spec.uri.startswith(
+            "https://github.com/Seeed-Studio/seeed-zephyr/archive/"
+        ):
+            # Core treats name=URL as a forced directory name, replacing any
+            # registry copy and its west workspace. Let the source URI identify
+            # the fork so Core can install both packages side by side.
+            from platformio.package.meta import PackageSpec
+            return PackageSpec(name=name, uri=spec.uri)
+        return spec
+
     def configure_default_packages(self, variables, targets):
 
         if not variables.get("board"):
