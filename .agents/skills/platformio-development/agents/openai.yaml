@@ -1,4 +1,4 @@
 interface:
   display_name: "PlatformIO Development"
-  short_description: "Develop PlatformIO changes through a fork branch."
-  default_prompt: "Use $platformio-development to develop this change through my fork branch."
+  short_description: "Design and evolve XIAO support across chip ecosystems"
+  default_prompt: "Use $platformio-development to design this XIAO change around the developer workflow and show how other chip ecosystems stay independent."
