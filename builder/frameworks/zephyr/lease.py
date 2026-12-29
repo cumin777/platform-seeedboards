@@ -1,44 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""
-Lease on the shared framework-zephyr package.
+"""Serialize Zephyr builds and restore the platform's temporary board copies.
 
-framework-zephyr is one PlatformIO package directory, shared by every
-platform on the machine that resolves to the same version, and the
-official vendor platforms build from it as installed. A fix written into
-it would change what the user's other projects build and would outlive
-the build that needed it. A FrameworkLease makes such an edit last one
-build process: it locks the package, saves the installed copy of every
-file before the first edit, and puts everything back when the process
-exits. A build that was killed leaves its edits behind; the next build
-restores them first.
-
-Every edit to an installed file of the package must go through the
-lease — an edit that bypasses it stays in the user's package. The board
-definitions copied into boards/seeed/ go through it too: the Zephyr tree
-ships boards of ours (xiao_nrf54l15), and a copy left behind would
-replace the installed one for every other platform. Content this platform
-adds beside the installed files (_pio/, .west/) needs no lease: it
-changes nothing another platform builds.
-
-An edited file gets its timestamp once the last edit is in (settle()).
-Content the previous build already compiled keeps that build's time, so
-an unchanged fix costs no rebuild; new content gets the time of this
-build, so what was compiled from the old content is rebuilt, whatever
-the clock of the fix file says.
-
-Interface (the Zephyr builder creates one lease per build process):
-    lease = FrameworkLease(framework_dir)
-    lease.hold()                                    # lock + undo a killed build
-    lease.write_text(path, text)                    # journaled edit
-    lease.copy_file(src, dst)                       # journaled whole-file override
-    lease.copy_tree(src, dst)                       # journaled board definition copy
-    lease.settle()                                  # after the last edit, before the build
-    lease.release()                                 # restore + unlock, runs at exit
+The fork includes a stock xiao_nrf54l15 directory. Save installed boards
+before replacing them, then restore them on exit or after an interrupted
+build. The persistent west workspace lives outside the copied board trees.
 """
 
 import atexit
-import hashlib
-import json
 import os
 import shutil
 import time
@@ -50,7 +18,6 @@ _STATE_DIR = ".seeed"
 _SAVED_DIR = "saved"    # installed copies of the edited files
 _TMP_DIR = "tmp"        # outside the installed tree: no half-written file is ever scanned
 _LOCK_FILE = "zephyr.lock"
-_STAMPS_FILE = "stamps.json"    # edited file -> [content digest, timestamp]
 _ABSENT_SUFFIX = ".was-absent"
 _TREE_SUFFIX = ".was-tree"
 
@@ -64,10 +31,8 @@ class FrameworkLease:
         self.framework_dir = framework_dir
         self._saved = join(framework_dir, _STATE_DIR, _SAVED_DIR)
         self._tmp = join(framework_dir, _STATE_DIR, _TMP_DIR)
-        self._stamps_file = join(framework_dir, _STATE_DIR, _STAMPS_FILE)
         self._held = False
         self._tmp_count = 0
-        self._written = []    # edited files, in first-edited order
 
     # -- lifetime -----------------------------------------------------------
     def hold(self):
@@ -99,15 +64,6 @@ class FrameworkLease:
                 _unlock(lock[0])
                 os.close(lock[0])
 
-    # -- journaled edits ----------------------------------------------------
-    def write_text(self, path, text):
-        self._write(path, text.encode("utf-8"))
-
-    def copy_file(self, src, dst):
-        with open(src, "rb") as fp:
-            data = fp.read()
-        self._write(dst, data)
-
     def copy_tree(self, src, dst):
         """Replace the installed directory dst with a copy of src.
 
@@ -124,47 +80,6 @@ class FrameworkLease:
             pass
         _remove(dst)
         shutil.copytree(src, dst)
-
-    def _write(self, path, data):
-        self._save(path)
-        tmp = self._tmp_file()
-        with open(tmp, "wb") as fp:
-            fp.write(data)
-        _replace(tmp, path)
-        if path not in self._written:
-            self._written.append(path)
-
-    # -- timestamps ---------------------------------------------------------
-    def settle(self):
-        """Fix the timestamps of the edited files. Call after the last edit.
-
-        The build system recompiles a source that is newer than its object.
-        A file whose content is what the previous build already compiled
-        gets that build's time back, so an unchanged fix costs no rebuild.
-        A file with new content keeps the time of this build, so whatever
-        was compiled from the old content is rebuilt, whatever the clock
-        of the fix file says.
-        """
-        if not self._written:
-            return
-        stamps = _load_stamps(self._stamps_file)
-        for path in self._written:
-            with open(path, "rb") as fp:
-                digest = hashlib.sha256(fp.read()).hexdigest()
-            known = stamps.get(self._key(path))
-            if known and known[0] == digest:
-                os.utime(path, (known[1], known[1]))
-            else:
-                stamps[self._key(path)] = [digest, os.path.getmtime(path)]
-        live = [self._key(path) for path in self._written]
-        stamps = {key: value for key, value in stamps.items() if key in live}
-        tmp = self._tmp_file()
-        with open(tmp, "w", encoding="utf-8") as fp:
-            json.dump(stamps, fp)
-        os.replace(tmp, self._stamps_file)
-
-    def _key(self, path):
-        return relpath(path, self.framework_dir).replace(os.sep, "/")
 
     def _save(self, path):
         """Keep the installed copy of path before its first edit."""
@@ -259,7 +174,7 @@ class FrameworkLease:
             )
         elif restored:
             print(
-                "Restored %d patched file(s) in framework-zephyr" % restored,
+                "Restored %d installed file(s) in framework-zephyr" % restored,
                 flush=True,
             )
         if not stuck:
@@ -341,14 +256,6 @@ def _remove(path):
             if attempt == 4:
                 raise                           # still there: the caller keeps it journaled
             time.sleep(0.5 * (attempt + 1))    # Windows: a file in it is briefly held open
-
-
-def _load_stamps(path):
-    try:
-        with open(path, "r", encoding="utf-8") as fp:
-            return json.load(fp)
-    except (OSError, ValueError):
-        return {}
 
 
 def _under(relative, trees):

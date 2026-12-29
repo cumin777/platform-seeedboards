@@ -243,8 +243,7 @@
     "framework-zephyr": {
       "type": "framework",
       "optional": true,
-      "owner": "platformio",
-      "version": "3.40400.260428"
+      "version": "https://github.com/Seeed-Studio/seeed-zephyr/archive/3cbdbe2b3c27d9efec6e429b12bc090df5937eee.tar.gz"
     },
     "tool-adafruit-nrfutil": {
       "owner": "platformio",

@@ -8,9 +8,6 @@ inject into the build:
     zephyr/modules/<name>/            vendored module source (copied into
                                       the framework cache every build)
     zephyr/modules/<name>/pin.yml     provisioning descriptor
-    zephyr/modules/<name>/fixes/      fixes for the module itself (v2
-                                      convention, applied to the module tree
-                                      right after it lands in the cache)
 
 pin.yml fields (all optional; no pin.yml = vendored, gated on all boards):
 
@@ -50,29 +47,17 @@ except ImportError:
         [sys.executable, "-m", "pip", "install", "pyyaml"], check=True)
     import yaml
 
-# fixes.py lives next to this module; main.py puts this directory on
-# sys.path before importing.
-import fixes
-from lease import FrameworkLease  # noqa: E402
-
 PIN_NAME = "pin.yml"
 _PRJ_CONF_CANDIDATES = ("zephyr/prj.conf", "prj.conf")
 
 
 def provision(platform_dir, framework_dir, zephyr_board, family_id="",
-              project_dir="", lease=None):
+              project_dir=""):
     """Provision every gated module and return the ZEPHYR_EXTRA_MODULES list.
 
     Also merges the result into os.environ["ZEPHYR_EXTRA_MODULES"] so the
     engine's cmake invocation (and any sysbuild child) discovers the modules.
-    A module's own fixes are written through the lease like every other
-    edit under the package directory.
     """
-    if lease is None:
-        # No lease from the caller (a tool, a test): still
-        # journal every edit - take one on the package.
-        lease = FrameworkLease(framework_dir)
-        lease.hold()
     modules_root = join(platform_dir, "zephyr", "modules")
     registered = []
     if not isdir(modules_root):
@@ -88,8 +73,7 @@ def provision(platform_dir, framework_dir, zephyr_board, family_id="",
             continue
 
         if spec.get("remote"):
-            module_dir = _ensure_pinned(entry, spec, platform_dir, framework_dir,
-                                        lease)
+            module_dir = _ensure_pinned(entry, spec, framework_dir)
         else:
             module_dir = _refresh_vendored(entry, source, framework_dir)
         if module_dir:
@@ -243,17 +227,11 @@ def _save_pin_record(cache_dir, remote, revision):
         json.dump({"remote": remote, "revision": revision}, fp, indent=2)
 
 
-def _ensure_pinned(name, spec, platform_dir, framework_dir, lease=None):
+def _ensure_pinned(name, spec, framework_dir):
     """Return a valid module root (with zephyr/module.yml), cloning on demand.
 
-    Order: explicit developer override (override_env, returned untouched --
-    a developer tree manages its own patches) -> cached clone whose .pin
-    record still matches the pin.yml spec (its fixes are re-applied on
-    every build, idempotently) -> git clone of the pinned revision followed
-    by the module's own fixes/ and a fresh .pin record. A cache that was
-    cut from a different remote/revision (or predates .pin entirely) is
-    re-cloned, so bumping revision in a pin.yml actually lands on machines
-    that already have a cache.
+    A developer-provided tree takes precedence. Reuse the managed clone
+    only while its recorded remote and revision match pin.yml.
     """
     cache_dir = join(framework_dir, "_pio", "modules", name)
     marker = join(cache_dir, "zephyr", "module.yml")
@@ -266,18 +244,12 @@ def _ensure_pinned(name, spec, platform_dir, framework_dir, lease=None):
     if override and isfile(join(override, "zephyr", "module.yml")):
         return os.path.normpath(override)
 
-    fixes_dir = join(platform_dir, "zephyr", "modules", name, "fixes")
-
     if isfile(marker):
         recorded = _load_pin_record(cache_dir)
         if (recorded.get("remote") == remote
                 and recorded.get("revision") == revision):
-            # Cached clone matches the pin: the v2 walkers are idempotent, so
-            # re-applying the fixes costs nothing.
             if override_env:
                 os.environ[override_env] = os.path.normpath(cache_dir)
-            fixes.apply_fixes_dir(fixes_dir, cache_dir,
-                                         "module '%s'" % name, None, lease)
             return os.path.normpath(cache_dir)
         print("XIAO module: pin changed for %s (%s -> %s), re-cloning"
               % (name, recorded.get("revision") or "?", revision or "?"))
@@ -295,6 +267,4 @@ def _ensure_pinned(name, spec, platform_dir, framework_dir, lease=None):
         # Publish the cache path so sample CMakeLists (which read e.g.
         # XIAO_EDGE_AI_DIR directly) work without a developer override.
         os.environ[override_env] = os.path.normpath(cache_dir)
-    fixes.apply_fixes_dir(fixes_dir, cache_dir,
-                                 "module '%s'" % name, None, lease)
     return os.path.normpath(cache_dir)

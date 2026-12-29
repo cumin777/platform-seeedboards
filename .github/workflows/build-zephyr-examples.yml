@@ -98,14 +98,13 @@ jobs:
       - name: Install PlatformIO
         run: python -m pip install --upgrade pip platformio rich-click intelhex
 
-      # framework-zephyr is one package shared with the user's other Zephyr
-      # platforms. The fixes this platform applies to it are leased for one
-      # build and restored when it ends; the digest taken here is compared
-      # again after the last build.
+      # Snapshot the same pinned archive used by the examples. Board copies
+      # must be restored when each PlatformIO process exits.
       - name: Snapshot the installed framework-zephyr
         run: |
-          version=$(python -c "import json; print(json.load(open('platform.json'))['packages']['framework-zephyr']['version'])")
-          platformio pkg install --global --tool "platformio/framework-zephyr@$version"
+          source_url=$(python -c "import json; print(json.load(open('platform.json'))['packages']['framework-zephyr']['version'])")
+          platformio pkg install --global --tool "framework-zephyr=$source_url"
+          python -c 'import json, sys; assert json.load(open(sys.argv[1]))["spec"]["uri"] == sys.argv[2]' ~/.platformio/packages/framework-zephyr/.piopm "$source_url"
           python scripts/ci/framework_digest.py ~/.platformio/packages/framework-zephyr > /tmp/framework-zephyr.before
 
       # The platform also obtains these dependencies automatically on a user's

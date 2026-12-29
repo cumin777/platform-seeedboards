@@ -2,11 +2,8 @@
 """List the installed files of a PlatformIO package with their digests.
 
 The Zephyr CI job runs this before and after building the examples and
-expects identical output. framework-zephyr is shared with the user's other
-Zephyr platforms, so the fixes this platform applies to it are leased for
-one build and restored when the build ends
-(builder/frameworks/zephyr/lease.py). An edit that bypasses the lease shows
-up here as a changed or missing line.
+expects identical output. The board lease must restore the installed
+board definitions. The platform must leave the fork's sources untouched.
 
 Not listed: _pio/ (west modules), .west/ (workspace metadata), .seeed/
 (lease state), __pycache__/ and .cache/ (Zephyr's toolchain capability

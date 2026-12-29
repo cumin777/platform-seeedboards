@@ -59,7 +59,7 @@ host_dir = family.host_dir()
 platform = env.PioPlatform()  # the UpstreamPlatformProxy while in here
 
 # builder/ is not a package: sibling modules come into reach the same
-# way builder/frameworks/zephyr.py reaches zephyr_fixes — their
+# way builder/frameworks/zephyr/main.py reaches boards — their
 # directories on sys.path (SCons deletes __file__ in SConscript frames,
 # so the host paths come from family.host_dir()).
 sys.path.insert(0, join(host_dir, "builder", "families", "ch32"))

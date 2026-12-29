@@ -53,8 +53,7 @@ from families import resolve_board_family
 _family = resolve_board_family(env.BoardConfig(), board_name)
 platform_dir = _family.host_dir()
 # Canonical Zephyr board name (build.zephyr.variant's first component) —
-# the one vocabulary for every board-specific gate below (module
-# provisioning, fixes dispatch), never the PIO board id.
+# module gates use this name instead of the PlatformIO board ID.
 zephyr_board = platform.get_zephyr_board_name(board_name)
 
 _zephyr_platform_override = _family.zephyr_pioplatform()
@@ -62,16 +61,10 @@ if _zephyr_platform_override:
     env.Replace(
         PIOPLATFORM=_zephyr_platform_override
     )
-# Clone hal_nordic package from west.yaml if not present
 framework_dir = platform.get_package_dir("framework-zephyr")
 
-# framework-zephyr is one package shared by every platform that resolves to
-# this Zephyr version, and the official vendor platforms build from it as
-# installed. Every edit to an installed file below (the board definitions
-# copied into boards/seeed/, the fixes under zephyr/fixes/ and
-# zephyr/<family>/boards/seeed/<board>/fixes/) therefore goes through a
-# lease: it keeps the installed copy, serializes the builds that use the
-# package, and puts everything back when this process exits.
+# The fork already contains the engine and driver changes. Serialize access
+# to the shared workspace and restore board definitions when this build exits.
 if join(platform_dir, "builder", "frameworks", "zephyr") not in sys.path:
     sys.path.append(join(platform_dir, "builder", "frameworks", "zephyr"))
 from lease import FrameworkLease
@@ -387,20 +380,7 @@ from modules import provision  # noqa: E402
 
 provision(platform_dir, framework_dir, zephyr_board,
           family_id=_family.family_ids[0] if _family.family_ids else "",
-          project_dir=env.subst("$PROJECT_DIR"), lease=lease)
-
-# Apply Zephyr fixes: framework level (zephyr/fixes/, engine patches) first,
-# then this board's fixes under zephyr/<family>/boards/seeed/<board>/fixes/
-# (directory convention, dispatched by fixes.py — boards without a
-# fixes/ directory get no fixes). Every fix, and every fix a module carries
-# for its own cache, is written through the lease.
-from fixes import apply_all  # noqa: E402
-
-apply_all(platform_dir, framework_dir, zephyr_board,
-          _get_framework_version(), lease)
-# The last edit is in: give the edited files their timestamps before
-# the engine reads them.
-lease.settle()
+          project_dir=env.subst("$PROJECT_DIR"))
 
 SConscript(
     join(framework_dir, "scripts", "platformio", "platformio-build.py"), exports="env")
