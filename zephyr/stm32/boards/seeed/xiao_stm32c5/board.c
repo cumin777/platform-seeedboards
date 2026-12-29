@@ -5,10 +5,8 @@
  * XIAO STM32C5 board USB bring-up (new USB device stack / UDC).
  *
  * The STM32C5 USB DRD FS peripheral is driven by Zephyr's standard
- * udc_stm32.c driver; its STM32C5 HAL2 backport (upstream PR #105957,
- * post-4.4.0) is carried as a board fix under this board's fixes/
- * directory. This file owns the USB identity (Seeed VID:PID 0x2886:0x00C5,
- * matching the TinyUF2 bootloader and boards/seeed-xiao-stm32c5.json
+ * udc_stm32.c driver. This file owns the USB identity (Seeed VID:PID
+ * 0x2886:0x00C5, matching TinyUF2 and boards/seeed-xiao-stm32c5.json
  * hwids) and brings up the device + CDC ACM class automatically at boot,
  * so samples get their USB console with no application code. The 1200-bps
  * bootloader trigger is board code as well (xiao_stm32c5_cdc_touch_dfu.c,

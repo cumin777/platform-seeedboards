@@ -16,9 +16,6 @@ silent misconfiguration or an obscure build/upload error downstream:
   R7  build.chip_family required on every board, value must match a
         registered families.ChipFamily family_id
 
-(The fixes/ layout two-way baseline check lives in
-scripts/ci/verify_zephyr_routing.py.)
-
 Stdlib only.
 """
 
