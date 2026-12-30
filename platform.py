@@ -69,11 +69,24 @@ class SeeedstudioPlatform(PlatformBase):
 
         family = resolve_board_family(self.board_config(board_name), board_name)
         family.configure_default_packages(self, variables, targets)
+        required_uploaders = {
+            name
+            for name, options in self.packages.items()
+            if options.get("type") == "uploader"
+            and not options.get("optional", True)
+        }
 
         result = super().configure_default_packages(variables, targets)
 
         if family.post_configure_packages(self, variables, targets):
             result = super().configure_default_packages(variables, targets)
+
+        # PlatformIO Core marks every typed uploader as required for upload
+        # targets. Restore the family-selected set after its final pass so an
+        # unrelated chip family's tools are not installed for this board.
+        for name, options in self.packages.items():
+            if options.get("type") == "uploader":
+                options["optional"] = name not in required_uploaders
 
         return result
     def get_zephyr_board_name(self, board_name):
