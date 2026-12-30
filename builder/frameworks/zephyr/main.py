@@ -22,8 +22,6 @@ https://github.com/zephyrproject-rtos/zephyr
 from os.path import join
 import subprocess
 import os
-import json
-import shutil
 import sys
 from SCons.Builder import ListEmitter
 from SCons.Script import Import, SConscript
@@ -41,7 +39,6 @@ Import("env")
 platform_name = env.subst("$PIOPLATFORM")
 board_name = env.get("BOARD", "")
 platform = env.PioPlatform()
-framework_version = None
 
 # The dispatchers (builder/main.py router, frameworks/arduino.py) keep
 # this repo's root on sys.path, so the families registry import works
@@ -108,177 +105,6 @@ def _depend_on_zephyr_config(target, source, env):
 _emitters = env["BUILDERS"]["StaticObject"].emitter
 for _suffix, _original in _emitters.items():
     _emitters[_suffix] = ListEmitter([_original, _depend_on_zephyr_config])
-
-
-def _get_framework_version():
-    global framework_version
-    if framework_version:
-        return framework_version
-
-    package_json = join(framework_dir, "package.json")
-    with open(package_json, "r", encoding="utf-8") as fp:
-        package_data = json.load(fp)
-
-    raw_version = package_data.get("version", "")
-    parts = raw_version.split(".")
-    if len(parts) < 2 or not parts[1].isdigit():
-        raise RuntimeError(
-            f"Unexpected framework-zephyr version: {raw_version}"
-        )
-
-    encoded = parts[1].zfill(5)
-    major = int(encoded[0])
-    minor = int(encoded[1:3])
-    patch = int(encoded[3:5])
-    framework_version = f"{major}.{minor}.{patch}"
-    return framework_version
-
-
-def _get_zephyr_venv_dir():
-    return join(
-        env.subst("$PROJECT_CORE_DIR"),
-        "penv",
-        ".zephyr-" + _get_framework_version(),
-    )
-
-
-def _clear_problematic_pip_cache():
-    pip_cache = os.path.join(
-        os.environ.get("LOCALAPPDATA", ""),
-        "pip",
-        "cache",
-        "wheels",
-    )
-    if not os.path.isdir(pip_cache):
-        return
-
-    for root, _, files in os.walk(pip_cache):
-        for name in files:
-            if name.startswith("docopt-") and name.endswith(".whl"):
-                try:
-                    os.remove(os.path.join(root, name))
-                except OSError:
-                    pass
-
-
-# Must stay equal to the engine's ZEPHYR_ENV_VERSION in the framework
-# package's scripts/platformio/platformio-build.py ("1.0.0"): that script
-# reads the same marker file after ours and RECREATES the venv whenever
-# the version differs (wiping deps_sha and re-running its own pip). We
-# only append our own deps_sha key, which the engine never touches.
-VENV_DATA_VERSION = "1.0.0"
-
-
-def _pinned_deps():
-    deps = [
-        "pyelftools~=0.27",
-        "PyYAML~=6.0.0",
-        "pykwalify~=1.8.0",
-        "packaging~=23.1.0",
-        "cryptography>=2.6.0",
-        "intelhex~=2.3.0",
-        "click~=8.1.3",
-        "cbor2~=5.4.6",
-        "jsonschema~=4.25.1",
-    ]
-    if os.name == "nt":
-        deps.append("windows-curses")
-    return deps
-
-
-def _deps_digest(requirements, pinned):
-    """Content digest of everything the two pip installs would install.
-
-    Stored in the venv marker; unchanged digest = the venv is already
-    provisioned and both pip subprocesses are skipped (each build used to
-    spawn two pip runs even with nothing to do)."""
-    import hashlib
-    digest = hashlib.sha256()
-    try:
-        with open(requirements, "rb") as fp:
-            digest.update(fp.read())
-    except OSError:
-        digest.update(b"<no-requirements>")
-    for dep in pinned:
-        digest.update(dep.encode("utf-8"))
-        digest.update(b"\x00")
-    return digest.hexdigest()
-
-
-def _ensure_zephyr_python_env():
-    venv_dir = _get_zephyr_venv_dir()
-    venv_data_file = join(venv_dir, "pio-zephyr-venv.json")
-    python_exe = join(
-        venv_dir,
-        "Scripts" if os.name == "nt" else "bin",
-        "python" + (".exe" if os.name == "nt" else ""),
-    )
-
-    requirements = join(framework_dir, "scripts", "requirements-base.txt")
-    pinned_deps = _pinned_deps()
-    deps_sha = _deps_digest(requirements, pinned_deps)
-
-    venv_data = {}
-    if os.path.isfile(venv_data_file):
-        try:
-            with open(venv_data_file, "r", encoding="utf-8") as fp:
-                venv_data = json.load(fp)
-        except Exception:
-            venv_data = {}
-
-    recreate = (
-        not os.path.isfile(python_exe)
-        or venv_data.get("version") != VENV_DATA_VERSION
-    )
-    if recreate:
-        if os.path.isdir(venv_dir):
-            shutil.rmtree(venv_dir, ignore_errors=True)
-        subprocess.run(
-            [env.subst("$PYTHONEXE"), "-m", "venv", "--clear", venv_dir],
-            check=True,
-        )
-        os.makedirs(venv_dir, exist_ok=True)
-        venv_data = {"version": VENV_DATA_VERSION}
-
-    if not recreate and venv_data.get("deps_sha") == deps_sha:
-        print("[zephyr-prep] venv dependencies unchanged, skipping pip")
-        return
-
-    def _save():
-        venv_data["deps_sha"] = deps_sha
-        with open(venv_data_file, "w", encoding="utf-8") as fp:
-            json.dump(venv_data, fp, indent=2)
-
-    _clear_problematic_pip_cache()
-    subprocess.run(
-        [
-            python_exe,
-            "-m",
-            "pip",
-            "install",
-            "--no-cache-dir",
-            "--disable-pip-version-check",
-            "-r",
-            requirements,
-        ],
-        check=True,
-    )
-    subprocess.run(
-        [
-            python_exe,
-            "-m",
-            "pip",
-            "install",
-            "--no-cache-dir",
-            "--disable-pip-version-check",
-            *pinned_deps,
-        ],
-        check=True,
-    )
-    # Recorded only after both installs succeed -- a failed install leaves
-    # the stale digest in the marker, so the next build re-runs pip instead
-    # of skipping it with a half-provisioned venv.
-    _save()
 
 
 def _ensure_minimal_west_workspace(framework_dir):
@@ -396,7 +222,6 @@ lock_workspace(framework_dir)
 # testable. Steps take no arguments -- everything they need is already in
 # module scope (env, framework_dir, ...).
 PREP_STEPS = [
-    ("zephyr-venv", _ensure_zephyr_python_env),
     ("west-workspace", lambda: _ensure_minimal_west_workspace(framework_dir)),
     ("west-deps", lambda: _preinstall_west_deps(
         framework_dir, env.subst("$PIOPLATFORM"))),

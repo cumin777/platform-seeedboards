@@ -56,8 +56,12 @@ data before upgrading devices that depend on the previous layout.
 
 ## Modules
 
-[main.py](../builder/frameworks/zephyr/main.py) prepares the Python
-environment, west workspace and dependencies specified by `west.yml`.
+The fork's `scripts/platformio/platformio-build.py` manages the Zephyr
+Python environment. It installs `scripts/requirements-base.txt` before
+applying the PlatformIO package constraints.
+
+[main.py](../builder/frameworks/zephyr/main.py) prepares the west workspace
+and dependencies specified by `west.yml`.
 The workspace metadata in `.west/` and modules in `_pio/` persist between
 builds. A process lock protects these shared modules while SCons uses them.
 The framework archive pin does not verify local changes inside

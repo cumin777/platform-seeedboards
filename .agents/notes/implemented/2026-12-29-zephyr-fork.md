@@ -26,7 +26,7 @@ directly and supplies the upstream XIAO nRF54L15 definition.
 is a public fork of `zephyrproject-rtos/zephyr`. Use the
 `platformio/3.40400.260428` maintenance branch for this package line.
 The platform pins the archive of commit
-`3cbdbe2b3c27d9efec6e429b12bc090df5937eee`. The archive lets PlatformIO install a
+`b2aefe550497af268ccca7c402a03e3e0b4b2466`. The archive lets PlatformIO install a
 specific source tree without fetching the Git history. The fork retains
 that history for review and upstream contributions.
 
@@ -42,6 +42,7 @@ that history for review and upstream contributions.
 | `840652f4145` | STM32 UDC HAL2 backport from the board override based on upstream PR #105957. |
 | `4f0fd589b72` | STM32 XSPI implementation and matching header together. HAL2 configuration selects the new paths. |
 | `3cbdbe2b3c2` | Use stderr when GNU ld returns empty stdout on Windows. Quote the version input. |
+| `b2aefe55049` | Manage the Zephyr virtual environment and reuse the existing dependency digest. |
 
 Three other behaviors from the original audit need no fork commit.
 
@@ -70,8 +71,20 @@ trimmed registry package.
 Platform commit `56a8e87` removes the framework, board and external
 module fix directories, the three executors in `builder/frameworks/zephyr/`,
 per-file lease writes, obsolete baseline validation and the registry
-updater. Board routing, Python preparation, module pins, toolchain
-selection and deployment remain platform responsibilities.
+updater. Board routing, west workspace preparation, module pins,
+toolchain selection and deployment remain platform responsibilities.
+
+The fork manages the Zephyr virtual environment. Maintaining the
+same dependency list and marker version in two repositories allowed one
+layer to discard the other's environment. The engine now installs
+`requirements-base.txt` first and applies its own constraints last. It
+clears cached docopt wheels on Windows before a full install and records
+`deps_sha` only after both steps succeed. A matching digest still allows
+the engine to repair missing or incompatible PlatformIO dependencies.
+
+On upgrades, test both a fresh environment and one created by the former
+platform builder. Check that an unchanged marker survives a rebuild and
+that a failed second install retries on the next run.
 
 PlatformIO Core 6.2.0 treats `name=URL` as a forced directory name. An
 isolated install replaced a registry package with the same name and
