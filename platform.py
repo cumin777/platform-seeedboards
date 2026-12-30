@@ -67,7 +67,8 @@ class SeeedstudioPlatform(PlatformBase):
 
         board_name = variables.get("board")
 
-        family = resolve_board_family(self.board_config(board_name), board_name)
+        board = self.board_config(board_name)
+        family = resolve_board_family(board, board_name)
         family.configure_default_packages(self, variables, targets)
         required_uploaders = {
             name
@@ -75,6 +76,14 @@ class SeeedstudioPlatform(PlatformBase):
             if options.get("type") == "uploader"
             and not options.get("optional", True)
         }
+        # Probe uploads use the selected debug server even outside a debug
+        # session. Only typed uploaders are affected by the restore below.
+        if "program" in targets or any("upload" in target for target in targets):
+            protocol = variables.get("upload_protocol") or board.get("upload.protocol", "")
+            probe = board.get("debug.tools", {}).get(protocol, {})
+            package = probe.get("server", {}).get("package")
+            if package:
+                required_uploaders.add(package)
 
         result = super().configure_default_packages(variables, targets)
 
@@ -89,6 +98,7 @@ class SeeedstudioPlatform(PlatformBase):
                 options["optional"] = name not in required_uploaders
 
         return result
+
     def get_zephyr_board_name(self, board_name):
         """Return the Zephyr board.name (e.g. 'xiao_stm32c5') for a PIO board id.
 

@@ -72,6 +72,11 @@ class NordicFamily(ChipFamily):
                 "upload_protocol",
                 platform.board_config(board).get("upload.protocol", ""))
 
+            if upload_protocol == "sam-ba" and (
+                "program" in targets or any("upload" in target for target in targets)
+            ):
+                platform.packages["tool-bossac-nordicnrf52"]["optional"] = False
+
             platform.packages["toolchain-gccarmnoneeabi"]["optional"] = False
             # Arduino BSP selection for nRF52840 boards comes from the
             # manifest's build.bsp.name ("adafruit" or "mbed"), not the

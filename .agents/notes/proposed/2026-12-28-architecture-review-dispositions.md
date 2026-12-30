@@ -26,7 +26,7 @@ The architecture review provided for this task identified five concerns across p
 
 ## Consequences
 
-- Package selection remains owned by each chip family, with the platform-level uploader correction handling Core's global uploader sweep.
+- For upload and program targets, keep the selected probe's uploader from `debug.tools` alongside family requirements. A plain upload also needs that server package on a fresh host. Protocols without a debug server stay family-owned, including Nordic SAM-BA and its BOSSA package.
 - Existing upstream board fields remain authoritative where a family already consumes them.
 - New shared abstractions need multiple real consumers with matching semantics, not merely similarly named fields.
 - A future ESP-IDF CI/example addition can validate product coverage independently from the local dependency-selection fix.
