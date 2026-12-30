@@ -23,6 +23,12 @@ recovery procedure. Check the project's cached board root and directory
 before reusing the CMake model. A build from the former copy scheme can
 point at the same L15 directory but have different generated data.
 
+Declare the generated devicetree and Kconfig headers as SCons object
+dependencies. Reconfiguring CMake alone regenerated the correct DTS but
+left the shared compilation cache free to return a regulator object with
+the former P0.01 drive flags. The dependencies keep cache hits valid when
+the generated content is unchanged.
+
 ## Alternatives considered
 
 Copying boards into the installed framework requires restoring files after
@@ -41,6 +47,9 @@ Compare installed-file digests before and after alternating families.
 Include framework board files and exclude only generated caches, workspace
 state and the lock file. Check that a second process can acquire the lock
 after the first process exits abruptly.
+When changing board sources, rebuild an existing project with a shared
+compilation cache and compare its image to a clean build. Check the
+regulator configuration in the compiled object as well as the DTS.
 
 ## Related files
 

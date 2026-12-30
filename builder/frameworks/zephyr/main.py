@@ -25,6 +25,7 @@ import os
 import json
 import shutil
 import sys
+from SCons.Builder import ListEmitter
 from SCons.Script import Import, SConscript
 try:
     import yaml
@@ -93,6 +94,20 @@ def _configure_board_root(board):
 
 
 _configure_board_root(env.BoardConfig())
+
+
+def _depend_on_zephyr_config(target, source, env):
+    # CMake regenerates these in place. SCons can miss indirect includes
+    # and -imacros, then retrieve objects built for a different board tree.
+    generated = join(env.subst("$BUILD_DIR"), "zephyr", "include", "generated", "zephyr")
+    env.Depends(target, [join(generated, name) for name in
+                         ("devicetree_generated.h", "autoconf.h")])
+    return target, source
+
+
+_emitters = env["BUILDERS"]["StaticObject"].emitter
+for _suffix, _original in _emitters.items():
+    _emitters[_suffix] = ListEmitter([_original, _depend_on_zephyr_config])
 
 
 def _get_framework_version():
