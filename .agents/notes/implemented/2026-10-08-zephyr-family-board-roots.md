@@ -23,15 +23,18 @@ hide a board that is two levels under a shared `boards/` directory.
 Board definitions live in per-family board roots:
 `zephyr/<family>/boards/seeed/<board>/`.
 
-- `zephyr/nrf` (xiao_nrf54l15, xiao_nrf54lm20a, xiao_nrf54lm20b) is the root
+- `zephyr/nrf` (xiao_nrf54lm20a, xiao_nrf54lm20b) is the root
   the wiki adds as nRF Connect Board Root. Only boards whose SoC and drivers
   exist unpatched in the target SDK may live under it.
 - `zephyr/stm32` (xiao_stm32c5) holds boards whose build depends on
-  drivers in the pinned fork. They reach the framework package only
-  through the builder copy step (`builder/frameworks/zephyr/boards.py` globs
-  `zephyr/*/boards/*`), never through a board-root scan.
-- Adding a family is adding a directory; the builder discovers it without code
-  changes.
+  drivers in the pinned fork. PlatformIO passes only the selected family's
+  root to Zephyr via `BOARD_ROOT`.
+- XIAO nRF54L15 sets `build.zephyr.board_source` to `framework`. Both
+  Zephyr v4.4.0 and NCS 3.3.0 already define it. A second definition in
+  the platform root makes Zephyr reject the duplicate board name.
+  Keep the upstream IMU binding, standard P0.01 drive and Nordic partition
+  layout together. The former platform board used high drive and stored
+  data at 0x15c000. Upstream defaults to 0x174000 for storage.
 
 ## Alternatives considered
 
@@ -58,14 +61,14 @@ Board definitions live in per-family board roots:
 
 ## Validation
 
-- PlatformIO build of an `xiao_stm32c5` example must log
-  `Copied board: xiao_stm32c5 -> ...boards/seeed/xiao_stm32c5` (copy from the
-  new family root) and succeed; an `xiao_nrf54lm20b` example must be unchanged.
+- Inspect CMake's `BOARD_DIR` for STM32C5 and LM20B under their platform
+  roots and L15 under the framework. Check the L15 IMU and DMIC examples,
+  the selected storage address and the LM20B signed image.
 - In nRF Connect for VS Code with Board Root `zephyr\nrf`, the board list shows
   only XIAO nRF54 boards and the "SoC not found" error is gone.
 
 ## Related files
 
-- `builder/frameworks/zephyr/boards.py` (board copy loop)
+- `builder/frameworks/zephyr/main.py` (CMake board root)
 - `zephyr/README.md` (directory layout and rules)
 - [Framework source](2026-12-29-zephyr-fork.md)

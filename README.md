@@ -137,18 +137,20 @@ first argument to the script.
 
 ## Zephyr board definitions
 
-Zephyr board definitions are organized as per-family board roots,
-`zephyr/<family>/boards/seeed/<board>/`:
+PlatformIO uses Zephyr's built-in `xiao_nrf54l15` for the XIAO nRF54L15.
+The [pinned framework](zephyr/README.md) supplies that definition.
+Additional boards come from the selected family's `BOARD_ROOT`.
 
 | Family root | Boards | Usable as a Zephyr board root |
 | --- | --- | --- |
-| `zephyr/nrf` | `xiao_nrf54l15`, `xiao_nrf54lm20a`, `xiao_nrf54lm20b` | Yes — SoCs are present in NCS and upstream Zephyr |
+| `zephyr/nrf` | `xiao_nrf54lm20a`, `xiao_nrf54lm20b` | Yes, for SDKs with the corresponding SoCs and drivers |
 | `zephyr/stm32` | `xiao_stm32c5` | PlatformIO uses the [pinned Seeed Zephyr fork](zephyr/README.md) for STM32C5 driver support. Keep this root separate from NCS. |
 
 ### Using the boards with nRF Connect SDK (NCS)
 
-In VS Code with the nRF Connect extension, add `zephyr/nrf` — not the
-repository root and not `zephyr/` — as an additional **Board Root**
+For XIAO nRF54L15, select the board included in NCS 3.2.1 or 3.3.0.
+For the LM20 boards, add `zephyr/nrf` as an additional **Board Root**
+in VS Code with the nRF Connect extension
 (`nRF Connect: Board Roots` in VS Code settings), then restart VS Code. A
 board whose SoC is missing from the SDK breaks the extension's SoC cache for
 every board under the same root, which is why non-Nordic boards are kept out

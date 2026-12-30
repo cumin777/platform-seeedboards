@@ -5,6 +5,7 @@
       "f_cpu": "128000000L",
       "mcu": "nrf54l15",
       "zephyr": {
+        "board_source": "framework",
         "variant": "xiao_nrf54l15/nrf54l15/cpuapp"
      }
     },

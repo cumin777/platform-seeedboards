@@ -2,14 +2,8 @@
 """List the installed files of a PlatformIO package with their digests.
 
 The Zephyr CI job runs this before and after building the examples and
-expects identical output. The board lease must restore the installed
-board definitions. The platform must leave the fork's sources untouched.
-
-Not listed: _pio/ (west modules), .west/ (workspace metadata), .seeed/
-(lease state), __pycache__/ and .cache/ (Zephyr's toolchain capability
-cache) — build state rather than installed files. The board definitions the
-builder copies into boards/seeed/ are leased like every other edit, so they
-are listed and must be gone after the last build.
+expects identical output, including the framework's built-in boards.
+Exclude west modules, workspace metadata, the workspace lock and caches.
 
 Usage:
     python scripts/ci/framework_digest.py <package dir> > before.txt
@@ -22,7 +16,7 @@ import hashlib
 import os
 import sys
 
-NOT_INSTALLED = ("_pio", ".west", ".seeed", ".cache")
+NOT_INSTALLED = ("_pio", ".west", ".cache")
 
 
 def installed_files(package_dir: str):
@@ -37,6 +31,8 @@ def installed_files(package_dir: str):
             if name != "__pycache__" and (not top_level or name not in NOT_INSTALLED)
         )
         for name in sorted(filenames):
+            if prefix + name == ".seeed/zephyr.lock":
+                continue
             yield os.path.join(dirpath, name), prefix + name
 
 

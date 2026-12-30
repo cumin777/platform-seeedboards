@@ -98,8 +98,7 @@ jobs:
       - name: Install PlatformIO
         run: python -m pip install --upgrade pip platformio rich-click intelhex
 
-      # Snapshot the same pinned archive used by the examples. Board copies
-      # must be restored when each PlatformIO process exits.
+      # BOARD_ROOT must leave all installed boards and framework sources intact.
       - name: Snapshot the installed framework-zephyr
         run: |
           source_url=$(python -c "import json; print(json.load(open('platform.json'))['packages']['framework-zephyr']['version'])")
@@ -135,7 +134,6 @@ jobs:
         if: always()
         run: |
           test -n "$FRAMEWORK_DIR"
-          test ! -d "$FRAMEWORK_DIR/.seeed/saved"
           python scripts/ci/framework_digest.py "$FRAMEWORK_DIR" | diff /tmp/framework-zephyr.before -
 
       - name: Upload Zephyr build logs

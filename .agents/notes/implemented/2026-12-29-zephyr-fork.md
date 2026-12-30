@@ -16,7 +16,9 @@ installed package manager metadata is generated locally.
 The migration uses platform `dev` at `aafbc9a`, including the module and
 board changes from PR #130. This supersedes the framework and module
 fixes in the [builder refactor](../proposed/2026-10-29-zephyr-builder-refactor.md).
-The [board lease](2026-12-10-zephyr-shared-package.md) remains active.
+The [shared workspace lock](2026-12-10-zephyr-shared-package.md) protects
+west modules. Zephyr loads [family board roots](2026-10-08-zephyr-family-board-roots.md)
+directly and supplies the upstream XIAO nRF54L15 definition.
 
 ## Decision
 
@@ -98,8 +100,8 @@ A second fresh platform checkout at `807ad4b` built LM20B alongside a
 simulated registry installation. The original marker survived, the build
 used the separate fork directory, and both images matched the baseline.
 SAMD Arduino build and upload package selection stayed unchanged. Both
-runs restored all 59,501 installed files and left no board backup.
-A separate interrupted-process check verified board recovery.
+runs predate the switch to native board roots and verified restoration
+of all 59,501 installed files.
 
 These checks cover builds and upload command selection. They leave
 hardware behavior, actual uploads, hosted CI and the generic Edge Impulse

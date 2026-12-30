@@ -31,6 +31,7 @@ Adding a module = dropping a directory; removing one = deleting it. The
 builder never changes.
 """
 
+import atexit
 import json
 import os
 import re
@@ -49,6 +50,27 @@ except ImportError:
 
 PIN_NAME = "pin.yml"
 _PRJ_CONF_CANDIDATES = ("zephyr/prj.conf", "prj.conf")
+
+
+def lock_workspace(framework_dir):
+    """Keep shared west checkouts stable while SCons still consumes them."""
+    state = join(framework_dir, ".seeed")
+    os.makedirs(state, exist_ok=True)
+    # Keep the same lock file across platform versions. Closing the descriptor
+    # releases the lock even when the build process is interrupted.
+    fd = os.open(join(state, "zephyr.lock"), os.O_RDWR | os.O_CREAT)
+    atexit.register(os.close, fd)
+    if os.name == "nt":
+        import msvcrt
+        while True:
+            try:
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                break
+            except PermissionError:
+                time.sleep(1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX)
 
 
 def provision(platform_dir, framework_dir, zephyr_board, family_id="",

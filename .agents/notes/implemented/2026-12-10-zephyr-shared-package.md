@@ -1,53 +1,48 @@
-# Zephyr board copies are leased for one build
+# Shared Zephyr workspace and board discovery
 
 Status: implemented
 
 ## Context
 
-The [Zephyr fork decision](2026-12-29-zephyr-fork.md) supersedes the
-registry source, runtime patches, full-file overrides and patch timestamps
-described in the original decision. The lock, board backup and restoration
-rules below remain in effect.
-
-Several projects can use one framework checkout. The framework already
-ships a board named `xiao_nrf54l15`. PlatformIO builds need the platform's
-current board definitions, including files shared by the XIAO boards.
+Projects using the same installed framework share west checkouts in
+`_pio/` and workspace metadata in `.west/`. Module provisioning can refresh
+a checkout or the vendored CANnectivity source while another build reads
+it. The [framework pin](2026-12-29-zephyr-fork.md) determines the source
+tree, and [family board roots](2026-10-08-zephyr-family-board-roots.md)
+supply additional boards.
 
 ## Decision
 
-- Hold the framework lock for the build process. The operating system
-  releases the lock if the process dies.
-- Save installed board files under `.seeed/saved/` before replacing board
-  directories. Mark each replaced tree so restoration also removes files
-  that did not exist before the build.
-- Restore at process exit. A new lease recovers an interrupted build
-  before copying any boards. Keep files that cannot be restored in the
-  journal and warn so a later build can retry.
-- Keep west modules and workspace metadata under `_pio/` and `.west/`.
-  The fork owns all framework source changes. No per-file edit or
-  timestamp reconciliation API is needed.
+Hold the per-framework process lock from workspace preparation until SCons
+finishes. Keep the lock path stable across platform revisions. The OS
+releases it even if the build process is killed.
+
+Use Zephyr's `BOARD_ROOT` to read platform boards in place. The framework
+supplies XIAO nRF54L15. This replaces the earlier board copy, backup and
+recovery procedure. Check the project's cached board root and directory
+before reusing the CMake model. A build from the former copy scheme can
+point at the same L15 directory but have different generated data.
 
 ## Alternatives considered
 
-Leaving the platform boards installed lets later projects see the wrong
-revision. Restoring at the end of script evaluation is too early because
-SCons still has to execute the build actions.
+Copying boards into the installed framework requires restoring files after
+every process and recovering interrupted writes. Registering two L15
+definitions also fails because Zephyr rejects duplicate board names.
 
 ## Consequences
 
-Builds using the same package serialize. The board copy and recovery
-journal remain necessary even when no driver or script is edited.
-A source change in the framework requires a new fork commit and pin.
+Builds sharing one workspace still serialize. Board discovery leaves
+framework files untouched. An installed package with an interrupted copy
+from an older platform needs a clean installation before reuse.
 
 ## Validation
 
-Compare the installed-file digest before and after switching board
-families. A two-process check in an isolated directory confirmed that the
-second process waited, restored the original board after the first process
-exited without cleanup, and left no backup after normal exit.
+Compare installed-file digests before and after alternating families.
+Include framework board files and exclude only generated caches, workspace
+state and the lock file. Check that a second process can acquire the lock
+after the first process exits abruptly.
 
 ## Related files
 
-- `builder/frameworks/zephyr/lease.py`, `builder/frameworks/zephyr/boards.py`
-- `scripts/ci/framework_digest.py`, `.github/workflows/build-zephyr-examples.yml`
-- [Family board roots](2026-10-08-zephyr-family-board-roots.md)
+- `builder/frameworks/zephyr/main.py` and `builder/frameworks/zephyr/modules.py`
+- `scripts/ci/framework_digest.py` and `.github/workflows/build-zephyr-examples.yml`

@@ -9,8 +9,8 @@ Checks:
   1. every board declaring the zephyr framework derives a valid Zephyr
      board name from build.zephyr.variant (first component, before any
      '/' and '@');
-  2. every zephyr board's derived board name has a matching directory
-     under zephyr/<chip_family>/boards/seeed/.
+  2. each platform board has a board.yml in its family root, and boards
+     supplied by the framework have no duplicate definition there.
 
 Exit code 0 = all checks pass, 1 = any violation.
 """
@@ -27,7 +27,7 @@ def repo_root() -> Path:
 
 
 def load_zephyr_boards(boards_dir: Path) -> dict:
-    """Map zephyr-capable board id -> {board_name, chip_family, variant}."""
+    """Read the board name, family and source from each Zephyr manifest."""
     result = {}
     if not boards_dir.is_dir():
         return result
@@ -41,6 +41,7 @@ def load_zephyr_boards(boards_dir: Path) -> dict:
         build = manifest.get("build") or {}
         variant = (build.get("zephyr") or {}).get("variant") or ""
         result[path.stem] = {
+            "source": (build.get("zephyr") or {}).get("board_source", "platform"),
             "board_name": variant.split("/")[0].split("@")[0] if variant else "",
             "chip_family": build.get("chip_family"),
             "variant": variant,
@@ -52,8 +53,6 @@ def verify_zephyr_routing(zephyr_boards: dict, zephyr_root: Path) -> list:
     """All checks. zephyr_root is the repo's zephyr/ directory."""
     errors = []
 
-    # Checks 1+2: board -> variant-derived board.name -> family board dir
-    # chain closes.
     for board_id, routing in sorted(zephyr_boards.items()):
         board_name = routing.get("board_name")
         if not board_name:
@@ -71,11 +70,14 @@ def verify_zephyr_routing(zephyr_boards: dict, zephyr_root: Path) -> list:
             )
             continue
         board_dir = zephyr_root / family / "boards" / "seeed" / board_name
-        if not board_dir.is_dir():
-            errors.append(
-                "board %r: no zephyr/%s/boards/seeed/%s/ directory"
-                % (board_id, family, board_name)
-            )
+        source = routing.get("source", "platform")
+        if source == "framework":
+            if board_dir.exists():
+                errors.append(f"{board_id}: duplicate framework board in {board_dir}")
+        elif source != "platform":
+            errors.append(f"{board_id}: unknown build.zephyr.board_source {source!r}")
+        elif not (board_dir / "board.yml").is_file():
+            errors.append(f"{board_id}: missing {board_dir / 'board.yml'}")
 
     return errors
 

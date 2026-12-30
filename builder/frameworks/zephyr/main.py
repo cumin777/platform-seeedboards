@@ -63,18 +63,37 @@ if _zephyr_platform_override:
     )
 framework_dir = platform.get_package_dir("framework-zephyr")
 
-# The fork already contains the engine and driver changes. Serialize access
-# to the shared workspace and restore board definitions when this build exits.
-if join(platform_dir, "builder", "frameworks", "zephyr") not in sys.path:
-    sys.path.append(join(platform_dir, "builder", "frameworks", "zephyr"))
-from lease import FrameworkLease
 
-lease = FrameworkLease(framework_dir)
-lease.hold()
+def _configure_board_root(board):
+    """Expose one family root alongside Zephyr's built-in boards."""
+    root = join(platform_dir, "zephyr", board.get("build.chip_family"))
+    source = board.get("build.zephyr.board_source", "platform")
+    base = framework_dir if source == "framework" else root
+    directory = join(base, "boards", "seeed", zephyr_board)
+    if not os.path.isfile(join(directory, "board.yml")):
+        raise RuntimeError(f"Missing Zephyr board definition in {directory}")
 
-from boards import copy_boards  # noqa: E402
+    # The engine splits cmake_extra_args as shell words, also on Windows.
+    key = "build.zephyr.cmake_extra_args"
+    arg = f'-DBOARD_ROOT="{root.replace(os.sep, "/")}"'
+    board.update(key, (board.get(key, "") + " " + arg).strip())
 
-copy_boards(platform_dir, framework_dir, lease)
+    # The engine can reuse a CMake model from a previous platform installation
+    # or an old in-tree board copy. Invalidate only that project's stale cache.
+    cache = join(env.subst("$BUILD_DIR"), "CMakeCache.txt")
+    if os.path.isfile(cache):
+        with open(cache, encoding="utf-8") as fp:
+            cached = {
+                line.partition(":")[0]: os.path.normcase(line.partition("=")[2].strip())
+                for line in fp if line.startswith(("BOARD_DIR:", "BOARD_ROOT:"))
+            }
+        if (cached.get("BOARD_DIR") != os.path.normcase(directory)
+                or cached.get("BOARD_ROOT") != os.path.normcase(root)):
+            os.remove(cache)
+
+
+_configure_board_root(env.BoardConfig())
+
 
 def _get_framework_version():
     global framework_version
@@ -351,7 +370,9 @@ def _preinstall_west_deps(framework_dir, platform_name_hint):
 # This ensures they exist when install-deps.py checks, avoiding its
 # destructive clean_up() on any single failure.
 sys.path.insert(0, join(platform_dir, "builder", "frameworks", "zephyr"))
-from modules import git_clone_with_retry  # noqa: E402
+from modules import git_clone_with_retry, lock_workspace  # noqa: E402
+
+lock_workspace(framework_dir)
 
 
 # Environment preparation, as data: ordered, one (name, step) row each.

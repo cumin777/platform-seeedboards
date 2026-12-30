@@ -40,20 +40,27 @@ Keep STM32C5 in `zephyr/stm32`. Its PlatformIO builds rely on the fork's
 HAL2 support, and exposing its SoC to the nRF Connect extension breaks
 board discovery.
 
-[boards.py](../builder/frameworks/zephyr/boards.py) refreshes the board
-definitions under the selected framework's `boards/seeed/` before CMake
-runs. The fork already contains an upstream `xiao_nrf54l15` directory.
-[lease.py](../builder/frameworks/zephyr/lease.py) serializes builds using
-the same workspace, saves installed boards under `.seeed/saved/` and
-restores them at process exit. After an interruption, the next build
-restores pending copies before provisioning boards again.
+[main.py](../builder/frameworks/zephyr/main.py) passes the selected family's
+absolute path to CMake as `BOARD_ROOT`. Zephyr searches this root alongside
+its built-in boards. Keep each board name in one place. The default source
+is the platform. Set `build.zephyr.board_source` to `framework` for a board
+supplied by the pinned fork. The builder checks for the expected `board.yml`
+and invalidates the project's CMake cache when the board location changes.
+
+XIAO nRF54L15 uses Zephyr v4.4.0's built-in definition. NCS 3.2.1 and
+3.3.0 also include this board. No additional root is needed for L15 in NCS.
+Compared with the former platform definition, P0.01 uses standard drive
+for the IMU and microphone supply. The default storage partition moves
+from `0x15c000` to `0x174000`. Check bootloader slots and migrate persistent
+data before upgrading devices that depend on the previous layout.
 
 ## Modules
 
 [main.py](../builder/frameworks/zephyr/main.py) prepares the Python
 environment, west workspace and dependencies specified by `west.yml`.
 The workspace metadata in `.west/` and modules in `_pio/` persist between
-builds. The framework archive pin does not verify local changes inside
+builds. A process lock protects these shared modules while SCons uses them.
+The framework archive pin does not verify local changes inside
 an existing west checkout.
 
 [modules.py](../builder/frameworks/zephyr/modules.py) discovers the
@@ -84,8 +91,8 @@ generic SDK.
 Run `python scripts/ci/verify_zephyr_routing.py` from the platform root to
 check board names and directories. The Zephyr examples workflow snapshots
 the installed framework before and after the builds using
-[framework_digest.py](../scripts/ci/framework_digest.py). It checks that
-no board backup remains. Persistent west modules are excluded from this
+[framework_digest.py](../scripts/ci/framework_digest.py). The installed
+board definitions must stay unchanged. Persistent west modules are excluded from this
 digest and require a separate revision check.
 
 For LM20B and LM20A v2, check the pure Ed25519 signature and the expanded
